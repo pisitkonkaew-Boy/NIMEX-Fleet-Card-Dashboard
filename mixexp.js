@@ -59,7 +59,7 @@ function mixText(){
   const ks=mxPicked();if(!ks.length)return [];
   const X=mxCtx(),A=X.A,o=X.one,L=['','━━━━━━━━━━━━','⛽ '+MX_TITLE];const sec=t=>{L.push('');L.push(t);};
   if(ks.includes('mx_kpi')){const df=mxDiff(X);sec('🎯 สรุป (%PTT สูง = ดี)');
-    L.push(`• %PTT รถในฐาน: ${X.sh.toFixed(1)}%  ${df.cls==='good'?'🟢':df.cls==='bad'?'🔴':'⚪'} ${df.txt}`);L.push(`• %PTT ทั้งบริษัท: ${X.coSh.toFixed(1)}%`);
+    L.push(`• %PTT รถในฐาน: ${X.sh.toFixed(1)}%  ${df.cls==='good'?'🔵':df.cls==='bad'?'🔴':'⚪'} ${df.txt}`);L.push(`• %PTT ทั้งบริษัท: ${X.coSh.toFixed(1)}%`);
     L.push(`• ลิตรรวม ${fmt(X.tL)} ล. = PTT ${fmt(X.pL)} ล. + BCP ${fmt(X.bL)} ล.`);L.push(`• ส่วนลดที่ได้: ${fmt(X.dL)} ล. ≈ ฿${fmt(X.dB)}${o?' (ขั้น '+(o.rate*100).toFixed(2)+'%)':''}`);
     if(o&&o.next)L.push(`• อีก ${fmt(o.next.need)} ล. ถึงขั้น ${(o.next.r*100).toFixed(2)}% → ส่วนลดเพิ่ม ≈ ฿${fmt(o.nextGainB)}`);
     if(o&&o.partial)L.push(`• คาดสิ้นเดือน PTT ${fmt(o.projL)} ล. (ขั้น ${(o.projRate*100).toFixed(2)}%)`);}
@@ -76,8 +76,8 @@ function wrapTxt(s,max){const out=[];let line='';String(s).split(/(\s+)/).forEac
   return out.flatMap(l=>{const a=[];while(l.length>max*1.25){a.push(l.slice(0,max));l=l.slice(max);}a.push(l);return a;});}
 function bulletsSvg(items,w,fs=16){const max=Math.floor(w/(fs*.5));let y=fs,s='';items.forEach(([h,t])=>{const ls=wrapTxt(h+': '+t,max-3);
   ls.forEach((l,i)=>{s+=`<text x="${i?18:0}" y="${y}" font-size="${fs}" fill="${LT.ink}">${i?'':`<tspan fill="#d4af37" font-weight="700">● </tspan><tspan font-weight="600">${esc(h)}:</tspan> `}${esc(i?l:l.slice(h.length+2))}</text>`;y+=fs*1.45;});y+=fs*.35;});return {s,h:y};}
-function mxCard(c,x,y,w,h){const dc=c.cls==='good'?'#5fd38d':c.cls==='bad'?'#ff8a8a':'#b9c9e6';
-  return `<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="16" fill="#0a2a5e"/><rect y="${h-6}" width="${w}" height="6" fill="${c.cls==='bad'?'#e0657c':c.cls==='good'?'#3fb37a':'#d4af37'}"/>
+function mxCard(c,x,y,w,h){const dc=c.cls==='good'?'#8fb8ff':c.cls==='bad'?'#ff8a8a':'#b9c9e6';
+  return `<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="16" fill="#0a2a5e"/><rect y="${h-6}" width="${w}" height="6" fill="${c.cls==='bad'?'#e0657c':c.cls==='good'?'#1d57b8':'#d4af37'}"/>
   <text x="${w/2}" y="36" text-anchor="middle" font-size="19" fill="#e6d79c">${esc(c.t)}</text>
   <text x="${w/2}" y="${h*.5+10}" text-anchor="middle" font-size="${c.v.length>9?36:44}" font-weight="600" fill="#fff">${esc(c.v)}<tspan font-size="18" font-weight="500" fill="#cfdcf2"> ${esc(c.u||'')}</tspan></text>
   <text x="${w/2}" y="${h*.5+42}" text-anchor="middle" font-size="15.5" fill="#cfdcf2">${esc(c.sub||'')}</text>
@@ -124,7 +124,7 @@ async function composeMixInfo(){
   const P=[['ขั้นส่วนลด PTT (ทั้งบริษัท)',(w,h)=>mxTierSvg(X,w,h)],['%PTT รายภาค',(w,h)=>mxZoneSvg(X,w,h)],['10 DC ที่เติม BCP มากสุด',(w,h)=>mxDcSvg(X,w,h)],['สาเหตุจากข้อมูล',(w,h)=>{const r=bulletsSvg(X.A.lines.filter(l=>l[0]!=='เจ้าของรถ'||true).slice(0,6),w,14.5);return {s:r.s,note:''};}]];
   P.forEach(([t,fn],i)=>{const x=m+(i%2)*(pw+24),y=py+Math.floor(i/2)*(ph+24),r=fn(pw-48,ph-72);b+=panel(x,y,pw,ph,t,r.note,r.s);});
   const fy=H-62,now=new Date();
-  b+=`<rect y="${fy}" width="${W}" height="${H-fy}" fill="#0a2a5e"/><rect y="${fy}" width="${W}" height="3" fill="#d4af37"/><text x="${W/2}" y="${fy+26}" text-anchor="middle" font-size="14.5" fill="#dfe8f7">${esc(MX_RULE)}</text><text x="${W/2}" y="${fy+50}" text-anchor="middle" font-size="14.5" fill="#e6d79c">${esc('%PTT รถในฐาน = ตามแท็บกลุ่ม · ทั้งบริษัท = ทุกรายการในไฟล์ · '+(X.prev?'เทียบ '+X.prev.label+' วันที่เท่ากัน · เขียว = ดีขึ้น แดง = แย่ลง':'ไม่มีช่วงก่อนหน้า')+' · สร้างเมื่อ '+now.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'}))}</text>`;
+  b+=`<rect y="${fy}" width="${W}" height="${H-fy}" fill="#0a2a5e"/><rect y="${fy}" width="${W}" height="3" fill="#d4af37"/><text x="${W/2}" y="${fy+26}" text-anchor="middle" font-size="14.5" fill="#dfe8f7">${esc(MX_RULE)}</text><text x="${W/2}" y="${fy+50}" text-anchor="middle" font-size="14.5" fill="#e6d79c">${esc('%PTT รถในฐาน = ตามแท็บกลุ่ม · ทั้งบริษัท = ทุกรายการในไฟล์ · '+(X.prev?'เทียบ '+X.prev.label+' วันที่เท่ากัน · น้ำเงิน = ดีขึ้น แดง = แย่ลง':'ไม่มีช่วงก่อนหน้า')+' · สร้างเมื่อ '+now.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'}))}</text>`;
   return {svg:svgDoc(W,H,b,font),W,H};
 }
 // ชิ้นใน PNG ยาว

@@ -124,8 +124,19 @@ function dcwList(){return ctx().dcs.filter(o=>o.val!=null).sort((a,b)=>b.val-a.v
 const SECS=[['kpi','KPI หลัก + เทียบเดือนก่อน'],['go','ผลตามกลุ่ม × เจ้าของ'],['dcw','DC %PA สูงสุด 10 อันดับ'],['vt','ตามประเภทรถ'],['daily','การใช้รายวัน'],['dc','Top 10 DC ตามลิตร'],['plates','Top 10 ทะเบียน'],['alert','รถเกิน / ใกล้เกิน PA']];
 const BWS=BWM.map(([m,t])=>['bw_'+m,'ดีสุด/แย่สุด · '+t]);
 const picked=new Set(['kpi','go','dcw','daily']);
-const LT={ink:'#0b1f3f',muted:'#55657f',line:'#dbe3f0',s:['#1d57b8','#b8860b','#6e93d6','#b8334a','#2f8f8f'],bad:'#b8334a',good:'#1f8a4c',red:'#c0392b'};
+const LT={ink:'#0b1f3f',muted:'#55657f',line:'#dbe3f0',s:['#1d57b8','#b8860b','#6e93d6','#b8334a','#2f8f8f'],bad:'#b8334a',good:'#1d57b8',red:'#c0392b'};
 function say(m){const x=document.getElementById('xmsg');if(x)x.textContent=m;}
+/* ผลราย DC (A4 แนวตั้ง): ใช้ ctx().dcs / aggBy / prevInfo เดิม · %PA ที่ใช้ไปแล้ว (ไม่ใช่คาดการณ์) เพื่อเทียบเดือนก่อนช่วงวันเดียวกันได้ */
+async function dcPageList(keys){
+  const C=ctx(),P=C.prev,font=await fontCss(),lg=await logoUri();let pm=null;
+  if(P){let rows=ALL_ROWS.filter(r=>monthKey(r.date)===P.mk&&+r.date.split('/')[0]<=P.lastDay);if(GRP)rows=rows.filter(r=>inGrp(r.group));pm={};aggBy(rows.concat(idleRows(P.d)),r=>r.dc,vehPA(P.d)).forEach(o=>pm[o.key]=o);}
+  const M={pctL:['%PA ลิตร (ใช้แล้ว)',1,D.pa_liters>0?pct(D.total_liters,D.pa_liters):null,P&&P.d.pa_liters>0?pct(P.d.total_liters,P.d.pa_liters):null],pctB:['%PA บาท (ใช้แล้ว)',1,D.pa_baht>0?pct(D.total_baht,D.pa_baht):null,P&&P.d.pa_baht>0?pct(P.d.total_baht,P.d.pa_baht):null],price:['ราคาเฉลี่ย (฿/ลิตร)',2,D.avg_price,P?P.d.avg_price:null]};
+  const gOn=C.mode==='cur';
+  return keys.map(k=>({file:'DC-'+k,sys:'Fleet Card',kpi:{name:M[k][0],dim:scopeLabel(),unit:k==='price'?'num':'%',dec:M[k][1]===2?2:1,dir:-1,grade:k==='pctL'&&gOn?gradeOf:null,critTxt:k==='pctL'&&gOn?'เกรด '+gradeRule():''},
+    period:{th:'ประจำเดือน',label:D.period,prev:P?P.label:''},total:{v:M[k][2],pv:M[k][3]},
+    rows:C.dcs.map(o=>({name:o.key,v:o[k],n:o.n,pv:pm&&pm[o.key]?pm[o.key][k]:null})),unitN:'คัน',logo:lg,fontCss:font}));
+}
+function nxdcBox(){if(!window.NXDC)return;const b=document.querySelector('#m-share .btns');if(b)NXDC.ui(b,{kpis:BWM.map(([m,t])=>[m,t]),build:dcPageList,save:saveBlob,stamp:()=>'NIMEX-Fleet-Card-'+fileStamp(),say});}
 function openShare(){
   if(!D)return;
   const C=ctx();
@@ -134,7 +145,7 @@ function openShare(){
   box(SECS,'share-checks');box(BWS,'share-checks-bw');
   const mxw=document.getElementById('share-mx-wrap');if(mxw){mxw.hidden=!mxOn();if(mxOn())box(MXS.map(x=>[x[0],x[1]]),'share-checks-mx');}
   document.getElementById('share-text').value=summaryText();
-  document.getElementById('xprev').innerHTML='';say('');
+  document.getElementById('xprev').innerHTML='';say('');nxdcBox();
   openM('m-share');
 }
 document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.sec;if(!k)return;e.target.checked?picked.add(k):picked.delete(k);document.getElementById('share-text').value=summaryText();});
@@ -148,7 +159,7 @@ function summaryText(){
   if(C.prev)L.push('↔️ เทียบ '+C.prev.label+' (วันที่เท่ากัน)');
   const sec=t=>{L.push('');L.push(t);};
   if(picked.has('kpi')){sec('🎯 KPI หลัก (ต่ำ = ดี)');
-    kpiList(C).forEach(k=>{const df=diffOf(k);L.push(`• ${k.t}: ${k.v==null?'—':k.fv(k.v)+(k.u==='%'?'%':' '+k.u)}${k.g?' · เกรด '+k.g:''}  ${df.cls==='good'?'🟢':df.cls==='bad'?'🔴':'⚪'} ${df.txt}`);});}
+    kpiList(C).forEach(k=>{const df=diffOf(k);L.push(`• ${k.t}: ${k.v==null?'—':k.fv(k.v)+(k.u==='%'?'%':' '+k.u)}${k.g?' · เกรด '+k.g:''}  ${df.cls==='good'?'🔵':df.cls==='bad'?'🔴':'⚪'} ${df.txt}`);});}
   if(picked.has('go')){sec('🚛 ตามกลุ่ม × เจ้าของ ('+C.basisLabel+')');C.go.forEach(o=>L.push(`• ${o.key} (${o.n} คัน): ${fmt(o.l)} ล. · ${pf(o.val)}${o.g?' · '+o.g:''}`));}
   if(picked.has('dcw')){sec('📍 DC %PA สูงสุด ('+C.basisLabel+')');dcwList().slice(0,5).forEach((o,i)=>L.push(`${MD[i]} ${dcName(o.key)} (${o.n} คัน): ${pf(o.val)}${o.g?' · '+o.g:''}`));}
   if(picked.has('vt')){sec('🚚 ตามประเภทรถ');C.vt.forEach(o=>L.push(`• ${o.key} (${o.n} คัน): ${fmt(o.l)} ล. (${(o.l/d.total_liters*100).toFixed(1)}%)`));}
@@ -221,9 +232,9 @@ function headBand(W,H,logo,title,sub){
 
 // ════════ 7) อินโฟกราฟิก 16:9 (1920×1080) ════════
 function kpiCard(k,x,y,w,h){
-  const df=diffOf(k),dc=df.cls==='good'?'#5fd38d':df.cls==='bad'?'#ff8a8a':'#b9c9e6';
+  const df=diffOf(k),dc=df.cls==='good'?'#8fb8ff':df.cls==='bad'?'#ff8a8a':'#b9c9e6';
   const val=k.v==null?'—':k.fv(k.v);
-  return `<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="16" fill="#0a2a5e"/><rect y="${h-6}" width="${w}" height="6" fill="${df.cls==='bad'?'#e0657c':df.cls==='good'?'#3fb37a':'#d4af37'}"/>
+  return `<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="16" fill="#0a2a5e"/><rect y="${h-6}" width="${w}" height="6" fill="${df.cls==='bad'?'#e0657c':df.cls==='good'?'#1d57b8':'#d4af37'}"/>
   <text x="${w/2}" y="36" text-anchor="middle" font-size="19" fill="#e6d79c">${esc(k.t)}</text>
   <text x="${w/2}" y="${h*.5+10}" text-anchor="middle" font-size="${val.length>9?38:46}" font-weight="600" fill="#fff">${esc(val)}<tspan font-size="18" font-weight="500" fill="#cfdcf2"> ${esc(k.u==='%'?'%':k.u)}</tspan></text>
   <text x="${w/2}" y="${h*.5+42}" text-anchor="middle" font-size="16" fill="#cfdcf2">${esc(k.sub||'')}</text>
@@ -291,7 +302,7 @@ async function composeInfo(){
   P.forEach(([t,fn],i)=>{const x=m+(i%2)*(pw+24),y=py+Math.floor(i/2)*(ph+24),r=fn(pw-48,ph-72);b+=panel(x,y,pw,ph,t,r.note,r.s);});
   const fy=H-62,now=new Date();
   const n1='สูตร: %PA = ลิตรที่ใช้ ÷ ผลรวมวงเงิน PA ลิตรของรถ · คาดการณ์สิ้นเดือน = ใช้แล้ว ÷ วันที่มีข้อมูล × จำนวนวันทั้งเดือน · DC/กลุ่ม = ลิตรรวม ÷ PA ลิตรรวมของรถในนั้น · ทุกตัว ต่ำ = ดี';
-  const n2=(C.mode==='off'?'ไม่ใช้เกรด':'เกรดจาก '+C.basisLabel+': '+gradeRule())+(C.fb?' (ทุกเดือน: คาดการณ์ไม่ได้ ใช้ %PA ที่ใช้ไปแล้ว)':'')+' · เทียบ: '+(C.prev?C.prev.label+' วันที่เท่ากัน · เขียว = ดีขึ้น แดง = แย่ลง':'ไม่มีช่วงก่อนหน้า')+' · สร้างเมื่อ '+now.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
+  const n2=(C.mode==='off'?'ไม่ใช้เกรด':'เกรดจาก '+C.basisLabel+': '+gradeRule())+(C.fb?' (ทุกเดือน: คาดการณ์ไม่ได้ ใช้ %PA ที่ใช้ไปแล้ว)':'')+' · เทียบ: '+(C.prev?C.prev.label+' วันที่เท่ากัน · น้ำเงิน = ดีขึ้น แดง = แย่ลง':'ไม่มีช่วงก่อนหน้า')+' · สร้างเมื่อ '+now.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
   b+=`<rect y="${fy}" width="${W}" height="${H-fy}" fill="#0a2a5e"/><rect y="${fy}" width="${W}" height="3" fill="#d4af37"/><text x="${W/2}" y="${fy+26}" text-anchor="middle" font-size="15" fill="#dfe8f7">${esc(n1)}</text><text x="${W/2}" y="${fy+50}" text-anchor="middle" font-size="15" fill="#e6d79c">${esc(n2)}</text>`;
   return {svg:svgDoc(W,H,b,font),W,H};
 }
@@ -363,15 +374,15 @@ async function buildPptx(keys){
     for(let i=0;i<Math.max(1,T.rows.length);i+=per){const sl=p.addSlide();head(sl,T.title+(T.rows.length>per?` (${Math.floor(i/per)+1}/${Math.ceil(T.rows.length/per)})`:''));
       const hdr=T.head.map(h=>({text:h,options:{bold:true,color:'FFFFFF',fill:{color:'0A2A5E'}}}));
       const body=T.rows.slice(i,i+per).map((r,j)=>r.map((v,ci)=>{let color='0B1F3F';
-        if(k==='kpi'&&ci===T.diffCol){const c=T.diffCls[i+j];color=c==='good'?'1F8A4C':c==='bad'?'C0392B':'55657F';}
-        if(k==='mx_kpi'&&i+j===T.mxDiffRow&&ci===4)color=T.mxDiffCls==='good'?'1F8A4C':T.mxDiffCls==='bad'?'C0392B':'55657F';
-        if(T.head[ci]==='ป้าย')color=v==='แย่สุด'?'C0392B':v==='ดีสุด'?'1F8A4C':color;
+        if(k==='kpi'&&ci===T.diffCol){const c=T.diffCls[i+j];color=c==='good'?'1D57B8':c==='bad'?'C0392B':'55657F';}
+        if(k==='mx_kpi'&&i+j===T.mxDiffRow&&ci===4)color=T.mxDiffCls==='good'?'1D57B8':T.mxDiffCls==='bad'?'C0392B':'55657F';
+        if(T.head[ci]==='ป้าย')color=v==='แย่สุด'?'C0392B':v==='ดีสุด'?'1D57B8':color;
         if(T.head[ci]==='เกรด'&&GCOL[v])color=GCOL[v].slice(1).toUpperCase();
         return {text:v==null?'—':typeof v==='number'?v.toLocaleString('th-TH',{maximumFractionDigits:2}):String(v),options:{color,align:typeof v==='number'?'right':'left',fill:{color:j%2?'F2F5FB':'FFFFFF'}}};}));
       sl.addTable([hdr,...(body.length?body:[[{text:'ไม่มีรายการ',options:{colspan:T.head.length}}]])],{x:0.4,y:1.1,w:12.5,fontFace:FF,fontSize:k==='mx_dc'||T.head.length>9?10:12,border:{type:'solid',color:'DBE3F0',pt:0.5},rowH:0.38,...(k==='mx_dc'?{colW:[1.6,1,1,0.8,1.2,4.4,2.5]}:{})});}
   }
   const sl=p.addSlide();head(sl,'หมายเหตุสูตรและเกณฑ์');
-  sl.addText(['%PA = ลิตรที่ใช้ ÷ ผลรวมวงเงิน PA ลิตรของรถ','คาดการณ์สิ้นเดือน = ใช้แล้ว ÷ วันที่มีข้อมูล × จำนวนวันทั้งเดือน','DC/กลุ่ม = ลิตรรวม ÷ PA ลิตรรวมของรถในนั้น','เกรด: '+(C.mode==='off'?'ไม่ใช้':C.basisLabel+' · '+gradeRule()),'เทียบ: '+(C.prev?C.prev.label+' (วันที่เท่ากัน) · เขียว = ดีขึ้น แดง = แย่ลง':'ไม่มีช่วงก่อนหน้า'),'ทุกตัวชี้วัด ต่ำ = ดี'].map(t=>({text:t,options:{bullet:true,breakLine:true}})),{x:0.6,y:1.2,w:12,h:5,fontFace:FF,fontSize:18,color:'0B1F3F',valign:'top'});
+  sl.addText(['%PA = ลิตรที่ใช้ ÷ ผลรวมวงเงิน PA ลิตรของรถ','คาดการณ์สิ้นเดือน = ใช้แล้ว ÷ วันที่มีข้อมูล × จำนวนวันทั้งเดือน','DC/กลุ่ม = ลิตรรวม ÷ PA ลิตรรวมของรถในนั้น','เกรด: '+(C.mode==='off'?'ไม่ใช้':C.basisLabel+' · '+gradeRule()),'เทียบ: '+(C.prev?C.prev.label+' (วันที่เท่ากัน) · น้ำเงิน = ดีขึ้น แดง = แย่ลง':'ไม่มีช่วงก่อนหน้า'),'ทุกตัวชี้วัด ต่ำ = ดี'].map(t=>({text:t,options:{bullet:true,breakLine:true}})),{x:0.6,y:1.2,w:12,h:5,fontFace:FF,fontSize:18,color:'0B1F3F',valign:'top'});
   return p;
 }
 
