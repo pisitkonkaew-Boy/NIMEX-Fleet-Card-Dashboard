@@ -137,6 +137,38 @@ async function dcPageList(keys){
     rows:C.dcs.map(o=>({name:o.key,v:o[k],n:o.n,pv:pm&&pm[o.key]?pm[o.key][k]:null})),unitN:'คัน',logo:lg,fontCss:font}));
 }
 function nxdcBox(){if(!window.NXDC)return;const b=document.querySelector('#m-share .btns');if(b)NXDC.ui(b,{kpis:BWM.map(([m,t])=>[m,t]),build:dcPageList,save:saveBlob,stamp:()=>'NIMEX-Fleet-Card-'+fileStamp(),say});}
+/* ผลราย DC ครบทุกตัวชี้วัด (A4 แนวตั้ง หน้าเดียว · ภาค → DC): ใช้ ctx / aggBy / prevInfo เดิม · ยอดภาคและยอดรวมนับ PA ของรถไม่ซ้ำ */
+const DA_Z=['BKK','กลาง','ตะวันออก','ตะวันตก','เหนือบน','เหนือกลาง','เหนือล่าง','อีสานบน','อีสานกลาง','อีสานล่าง','ใต้บน','ใต้ล่าง'];
+const daZone=r=>r.zone||zoneOf(dcCodeOf(r.dc));
+function daKpis(){
+  const C=ctx(),p1=v=>v.toFixed(1)+'%';
+  return [{id:'pctL',l:'%PA ลิตร (ใช้แล้ว)',h:'%PA ลิตร|(ใช้แล้ว)',fmt:p1,dm:'pt',dir:-1,pct:true}].concat(
+    C.f?[{id:'proj',l:'%PA คาดสิ้นเดือน',h:'%PA คาด|สิ้นเดือน',fmt:p1,dm:'pt',dir:-1,pct:true}]:[],
+    [{id:'pctB',l:'%PA บาท (ใช้แล้ว)',h:'%PA บาท|(ใช้แล้ว)',fmt:p1,dm:'pt',dir:-1,pct:true},
+     {id:'l',l:'ลิตรที่ใช้',h:'ลิตร',fmt:v=>Math.round(v).toLocaleString('en-US'),dm:'pct',dir:-1},
+     {id:'b',l:'เงินที่ใช้ (บาท)',h:'เงินที่ใช้|(บาท)',fmt:v=>Math.round(v).toLocaleString('en-US'),dm:'pct',dir:-1},
+     {id:'price',l:'ราคาเฉลี่ย (฿/ลิตร)',h:'ราคาเฉลี่ย|(฿/ลิตร)',fmt:v=>v.toFixed(2),dm:'pct',dir:-1}]);
+}
+function daRegs(){
+  const m={};CUR_ROWS.concat(idleRows(D)).forEach(r=>{const z=daZone(r);(m[z]||(m[z]=new Set())).add(r.dc);});
+  const act=new Set(CUR_ROWS.map(r=>r.dc)),no=z=>/^\(/.test(z)?99:(DA_Z.indexOf(z)+1||50);
+  return Object.keys(m).sort((a,b)=>no(a)-no(b)||a.localeCompare(b,'th')).map(z=>({r:z,dcs:[...m[z]].filter(d=>act.has(d)).sort((a,b)=>a.localeCompare(b,'th')).map(d=>({id:d,name:d}))})).filter(r=>r.dcs.length);
+}
+function daData(sel,inP){
+  const C=ctx(),P=C.prev,cr=CUR_ROWS.concat(idleRows(D)).filter(r=>inP(r.dc,daZone(r))),pa=vehPA(D);let pr=null,ppa=null;
+  if(P){pr=ALL_ROWS.filter(r=>monthKey(r.date)===P.mk&&+r.date.split('/')[0]<=P.lastDay);if(GRP)pr=pr.filter(r=>inGrp(r.group));pr=pr.concat(idleRows(P.d)).filter(r=>inP(r.dc,daZone(r)));ppa=vehPA(P.d);}
+  const V=(o,f)=>({pctL:o.pctL,proj:f&&o.pctL!=null?o.pctL*f:null,pctB:o.pctB,l:o.l,b:o.b,price:o.price});
+  const grp=key=>{const pm={};if(pr)aggBy(pr,key,ppa).forEach(o=>pm[o.key]=o);const m={};
+    aggBy(cr,key,pa).forEach(o=>{const q=pm[o.key],gv=o.pctL==null?null:C.mode==='proj'?o.pctL*C.f:o.pctL;m[o.key]={v:V(o,C.f),n:o.n,p:q?V(q,null):null,pn:q?q.n:null,gr:gradeOf(gv)||''};});return m;};
+  const A=grp(()=>'all'),Z=grp(daZone),Dm=grp(r=>r.dc);
+  return {regs:daRegs().map(z=>({...z,dcs:z.dcs.filter(d=>sel.has(d.id)&&Dm[d.id])})).filter(z=>z.dcs.length&&Z[z.r]).map(z=>({r:z.r,...Z[z.r],dcs:z.dcs.map(d=>({id:d.id,name:dcName(d.id),...Dm[d.id]}))})),
+    T:A.all||{v:{},n:0,p:null,gr:''},label:D.period,prev:P?P.label:'',filt:GRP||'ทุกกลุ่ม'};
+}
+const daCfg={sys:'Fleet Card',word:'ภาค',unitN:'คัน',nLabel:'รถที่เติม (คัน)',main:'pctL',get gradeH(){const m=ctx().mode;return m==='off'?'':m==='proj'?'เกรด|คาดการณ์':'เกรด';},get gradeOf(){return ctx().mode==='proj'?'proj':'pctL';},
+  kpis:daKpis,cardGrade:T=>T.gr?{[ctx().mode==='proj'?'proj':'pctL']:T.gr}:{},regs:daRegs,def:()=>daRegs().flatMap(r=>r.dcs.map(d=>d.id)),data:daData,
+  foot:()=>ctx().mode==='off'?'ต่ำ = ดี ทุกตัว':'เกรดจาก '+(ctx().mode==='proj'?'%PA คาดสิ้นเดือน ':'%PA ลิตร ')+gradeRule(),
+  assets:async()=>({logo:await logoUri(),fontCss:await fontCss()}),save:saveBlob,stamp:()=>'NIMEX-Fleet-Card-'+fileStamp(),say};
+function daBox(){if(window.NXDA&&ADMIN)NXDA.ui(document.querySelector('#m-share .btns'),daCfg);}
 function openShare(){
   if(!D)return;
   const C=ctx();
@@ -145,7 +177,7 @@ function openShare(){
   box(SECS,'share-checks');box(BWS,'share-checks-bw');
   const mxw=document.getElementById('share-mx-wrap');if(mxw){mxw.hidden=!mxOn();if(mxOn())box(MXS.map(x=>[x[0],x[1]]),'share-checks-mx');}
   document.getElementById('share-text').value=summaryText();
-  document.getElementById('xprev').innerHTML='';say('');nxdcBox();
+  document.getElementById('xprev').innerHTML='';say('');nxdcBox();daBox();
   openM('m-share');
 }
 document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.sec;if(!k)return;e.target.checked?picked.add(k):picked.delete(k);document.getElementById('share-text').value=summaryText();});
