@@ -126,18 +126,6 @@ const BWS=BWM.map(([m,t])=>['bw_'+m,'ดีสุด/แย่สุด · '+t])
 const picked=new Set(['kpi','go','dcw','daily']);
 const LT={ink:'#0b1f3f',muted:'#55657f',line:'#dbe3f0',s:['#1d57b8','#b8860b','#6e93d6','#b8334a','#2f8f8f'],bad:'#b8334a',good:'#1d57b8',red:'#c0392b'};
 function say(m){const x=document.getElementById('xmsg');if(x)x.textContent=m;}
-/* ผลราย DC (A4 แนวตั้ง): ใช้ ctx().dcs / aggBy / prevInfo เดิม · %PA ที่ใช้ไปแล้ว (ไม่ใช่คาดการณ์) เพื่อเทียบเดือนก่อนช่วงวันเดียวกันได้ */
-async function dcPageList(keys){
-  const C=ctx(),P=C.prev,font=await fontCss(),lg=await logoUri();let pm=null;
-  if(P){let rows=ALL_ROWS.filter(r=>monthKey(r.date)===P.mk&&+r.date.split('/')[0]<=P.lastDay);if(GRP)rows=rows.filter(r=>inGrp(r.group));pm={};aggBy(rows.concat(idleRows(P.d)),r=>r.dc,vehPA(P.d)).forEach(o=>pm[o.key]=o);}
-  const M={pctL:['%PA ลิตร (ใช้แล้ว)',1,D.pa_liters>0?pct(D.total_liters,D.pa_liters):null,P&&P.d.pa_liters>0?pct(P.d.total_liters,P.d.pa_liters):null],pctB:['%PA บาท (ใช้แล้ว)',1,D.pa_baht>0?pct(D.total_baht,D.pa_baht):null,P&&P.d.pa_baht>0?pct(P.d.total_baht,P.d.pa_baht):null],price:['ราคาเฉลี่ย (฿/ลิตร)',2,D.avg_price,P?P.d.avg_price:null]};
-  const gOn=C.mode==='cur';
-  return keys.map(k=>({file:'DC-'+k,sys:'Fleet Card',kpi:{name:M[k][0],dim:scopeLabel(),unit:k==='price'?'num':'%',dec:M[k][1]===2?2:1,dir:-1,grade:k==='pctL'&&gOn?gradeOf:null,critTxt:k==='pctL'&&gOn?'เกรด '+gradeRule():''},
-    period:{th:'ประจำเดือน',label:D.period,prev:P?P.label:''},total:{v:M[k][2],pv:M[k][3]},
-    rows:C.dcs.map(o=>({name:o.key,v:o[k],n:o.n,pv:pm&&pm[o.key]?pm[o.key][k]:null})),unitN:'คัน',logo:lg,fontCss:font}));
-}
-function nxdcBox(){if(!window.NXDC)return;const b=document.querySelector('#m-share .btns');if(b)NXDC.ui(b,{kpis:BWM.map(([m,t])=>[m,t]),build:dcPageList,save:saveBlob,stamp:()=>'NIMEX-Fleet-Card-'+fileStamp(),say});}
-/* ผลราย DC ครบทุกตัวชี้วัด (A4 แนวตั้ง หน้าเดียว · ภาค → DC): ใช้ ctx / aggBy / prevInfo เดิม · ยอดภาคและยอดรวมนับ PA ของรถไม่ซ้ำ */
 const DA_Z=['BKK','กลาง','ตะวันออก','ตะวันตก','เหนือบน','เหนือกลาง','เหนือล่าง','อีสานบน','อีสานกลาง','อีสานล่าง','ใต้บน','ใต้ล่าง'];
 const daZone=r=>r.zone||zoneOf(dcCodeOf(r.dc));
 function daKpis(){
@@ -154,18 +142,24 @@ function daRegs(){
   const act=new Set(CUR_ROWS.map(r=>r.dc)),no=z=>/^\(/.test(z)?99:(DA_Z.indexOf(z)+1||50);
   return Object.keys(m).sort((a,b)=>no(a)-no(b)||a.localeCompare(b,'th')).map(z=>({r:z,dcs:[...m[z]].filter(d=>act.has(d)).sort((a,b)=>a.localeCompare(b,'th')).map(d=>({id:d,name:d}))})).filter(r=>r.dcs.length);
 }
-function daData(sel,inP){
-  const C=ctx(),P=C.prev,cr=CUR_ROWS.concat(idleRows(D)).filter(r=>inP(r.dc,daZone(r))),pa=vehPA(D);let pr=null,ppa=null;
-  if(P){pr=ALL_ROWS.filter(r=>monthKey(r.date)===P.mk&&+r.date.split('/')[0]<=P.lastDay);if(GRP)pr=pr.filter(r=>inGrp(r.group));pr=pr.concat(idleRows(P.d)).filter(r=>inP(r.dc,daZone(r)));ppa=vehPA(P.d);}
+/* กลุ่มข้อมูล: กลุ่มรถ / เจ้าของรถ ที่มีในตัวกรองบนหน้า */
+function daGroups(){
+  const u=f=>[...new Set(CUR_ROWS.map(f))].filter(Boolean).sort((a,b)=>a.localeCompare(b,'th')),g=u(r=>r.group),o=u(r=>r.owner),EN={'กระจาย':'Distribution','ขนย้าย':'Transfer','Lay':'Lay','รถใช้งานบริษัท':'Company-Use','บริษัท':'Company','ผปก':'Operator'};
+  return [{id:'all',l:'รวม'}].concat(g.length>1?g.map(x=>({id:'g:'+x,l:x,en:EN[x]||x})):[],o.length>1?o.map(x=>({id:'o:'+x,l:x==='บริษัท'?'รถบริษัท':x,en:EN[x]||x})):[]);
+}
+const daIn=g=>!g||g==='all'?()=>true:g[0]==='g'?r=>r.group===g.slice(2):r=>r.owner===g.slice(2);
+function daData(sel,inP,g){
+  const C=ctx(),P=C.prev,ig=daIn(g),gr=g&&g!=='all'?CUR_ROWS.filter(ig):null,F=!C.f?null:gr?(gr.length?projFactor(computeFromRows(gr)):null):C.f,cr=CUR_ROWS.concat(idleRows(D)).filter(r=>ig(r)&&inP(r.dc,daZone(r))),pa=vehPA(D);let pr=null,ppa=null;
+  if(P){pr=ALL_ROWS.filter(r=>monthKey(r.date)===P.mk&&+r.date.split('/')[0]<=P.lastDay);if(GRP)pr=pr.filter(r=>inGrp(r.group));pr=pr.concat(idleRows(P.d)).filter(r=>ig(r)&&inP(r.dc,daZone(r)));ppa=vehPA(P.d);}
   const V=(o,f)=>({pctL:o.pctL,proj:f&&o.pctL!=null?o.pctL*f:null,pctB:o.pctB,l:o.l,b:o.b,price:o.price});
   const grp=key=>{const pm={};if(pr)aggBy(pr,key,ppa).forEach(o=>pm[o.key]=o);const m={};
-    aggBy(cr,key,pa).forEach(o=>{const q=pm[o.key],gv=o.pctL==null?null:C.mode==='proj'?o.pctL*C.f:o.pctL;m[o.key]={v:V(o,C.f),n:o.n,p:q?V(q,null):null,pn:q?q.n:null,gr:gradeOf(gv)||''};});return m;};
+    aggBy(cr,key,pa).forEach(o=>{const q=pm[o.key],gv=o.pctL==null?null:C.mode==='proj'?(F?o.pctL*F:null):o.pctL;m[o.key]={v:V(o,F),n:o.n,p:q?V(q,null):null,pn:q?q.n:null,gr:gradeOf(gv)||''};});return m;};
   const A=grp(()=>'all'),Z=grp(daZone),Dm=grp(r=>r.dc);
   return {regs:daRegs().map(z=>({...z,dcs:z.dcs.filter(d=>sel.has(d.id)&&Dm[d.id])})).filter(z=>z.dcs.length&&Z[z.r]).map(z=>({r:z.r,...Z[z.r],dcs:z.dcs.map(d=>({id:d.id,name:dcName(d.id),...Dm[d.id]}))})),
     T:A.all||{v:{},n:0,p:null,gr:''},label:D.period,prev:P?P.label:'',filt:GRP||'ทุกกลุ่ม'};
 }
 const daCfg={sys:'Fleet Card',word:'ภาค',unitN:'คัน',nLabel:'รถที่เติม (คัน)',main:'pctL',get gradeH(){const m=ctx().mode;return m==='off'?'':m==='proj'?'เกรด|คาดการณ์':'เกรด';},get gradeOf(){return ctx().mode==='proj'?'proj':'pctL';},
-  kpis:daKpis,cardGrade:T=>T.gr?{[ctx().mode==='proj'?'proj':'pctL']:T.gr}:{},regs:daRegs,def:()=>daRegs().flatMap(r=>r.dcs.map(d=>d.id)),data:daData,
+  kpis:daKpis,groups:daGroups,defGroups:()=>['all'],cardGrade:T=>T.gr?{[ctx().mode==='proj'?'proj':'pctL']:T.gr}:{},regs:daRegs,def:()=>daRegs().flatMap(r=>r.dcs.map(d=>d.id)),data:daData,
   foot:()=>ctx().mode==='off'?'ต่ำ = ดี ทุกตัว':'เกรดจาก '+(ctx().mode==='proj'?'%PA คาดสิ้นเดือน ':'%PA ลิตร ')+gradeRule(),
   assets:async()=>({logo:await logoUri(),fontCss:await fontCss()}),save:saveBlob,stamp:()=>'NIMEX-Fleet-Card-'+fileStamp(),say};
 function daBox(){if(window.NXDA&&ADMIN)NXDA.ui(document.querySelector('#m-share .btns'),daCfg);}
@@ -177,7 +171,7 @@ function openShare(){
   box(SECS,'share-checks');box(BWS,'share-checks-bw');
   const mxw=document.getElementById('share-mx-wrap');if(mxw){mxw.hidden=!mxOn();if(mxOn())box(MXS.map(x=>[x[0],x[1]]),'share-checks-mx');}
   document.getElementById('share-text').value=summaryText();
-  document.getElementById('xprev').innerHTML='';say('');nxdcBox();daBox();
+  document.getElementById('xprev').innerHTML='';say('');daBox();
   openM('m-share');
 }
 document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.sec;if(!k)return;e.target.checked?picked.add(k):picked.delete(k);document.getElementById('share-text').value=summaryText();});
